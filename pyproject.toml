@@ -8,6 +8,7 @@ authors = [{ name = "SSSherl" }]
 requires-python = ">=3.12"
 dependencies = [
     "pydantic>=2.7,<3",
+    "tokenizers>=0.15",
 ]
 
 [project.optional-dependencies]
@@ -15,6 +16,13 @@ dev = [
     "pytest>=8.0",
     "pytest-cov>=5.0",
     "ruff>=0.6",
+]
+gpu = [
+    "datasets>=2.19",
+    "peft>=0.11",
+    "torch>=2.2",
+    "transformers>=4.44,<5",
+    "trl>=0.11,<0.14",
 ]
 
 [build-system]
