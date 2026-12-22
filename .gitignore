@@ -34,3 +34,11 @@ htmlcov/
 .vscode/
 .DS_Store
 Thumbs.db
+
+# TLA+ / TLC artifacts
+spec/states/
+*_TTrace_*.tla
+*_TTrace_*.bin
+*.old
+hs_err_pid*.log
+
