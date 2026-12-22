@@ -1,0 +1,38 @@
+name: verify
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v5
+        with:
+          python-version: "3.12"
+      - name: Install dependencies
+        run: uv sync --extra dev
+      - name: Lint (ruff)
+        run: uv run ruff check .
+      - name: Unit + property tests
+        run: uv run pytest -q
+
+  tlc:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+      - name: Verify CollectorProtocol (TLA+ model check)
+        run: |
+          java -XX:+UseParallelGC -cp spec/tla2tools.jar pcal.trans spec/CollectorProtocol.tla
+          java -XX:+UseParallelGC -cp spec/tla2tools.jar tlc2.TLC -config spec/CollectorProtocol.cfg spec/CollectorProtocol.tla
+      - name: Verify ProxyRollout (TLA+ model check)
+        run: |
+          java -XX:+UseParallelGC -cp spec/tla2tools.jar pcal.trans spec/ProxyRollout.tla
+          java -XX:+UseParallelGC -cp spec/tla2tools.jar tlc2.TLC -config spec/ProxyRollout.cfg spec/ProxyRollout.tla

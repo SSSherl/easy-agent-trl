@@ -42,12 +42,17 @@ class ProxyState:
         return self.collectors[rollout_id]
 
     def finish(self, rollout_id: str, final_output: str | None, status: str) -> Trajectory | None:
+        from easyagent._invariants import check_inv06_finish_once
+
+        check_inv06_finish_once(self.finished, rollout_id)
         collector = self.collectors.pop(rollout_id, None)
         if collector is None:
             return None
         trajectory = collector.finish(final_output=final_output, status=status)
         trajectory.task_id = trajectory.task_id  # task id == rollout id for proxy mode
         self.finished[rollout_id] = trajectory
+        # INV-07 (no leak): finished implies removed from open dict
+        assert rollout_id not in self.collectors
         return trajectory
 
 

@@ -22,6 +22,7 @@ from typing import Any
 
 from pydantic import BaseModel
 
+from easyagent._invariants import check_inv02_no_silent_success, check_inv04_attach_bounds
 from easyagent.types import ToolResult, Trajectory, Turn
 
 
@@ -96,12 +97,13 @@ class TraceCollector:
         metadata: dict[str, Any] | None = None,
     ) -> Trajectory:
         """Seal the trajectory. The collector should not be reused afterwards."""
-        if self._open is not None:
+        had_open = self._open is not None
+        if had_open:
             # A dangling turn means the agent died mid-call; keep what we have.
             status = "error"
             self._open = None
         self._events.append({"type": "reward", "ts": time.time(), "note": "pending"})
-        return Trajectory(
+        trajectory = Trajectory(
             task_id=self.task_id,
             rollout_id=self.rollout_id,
             turns=self._turns,
@@ -110,6 +112,10 @@ class TraceCollector:
             events=self._events,
             metadata=metadata or {},
         )
+        # Runtime mirror of TLA+ invariants (fail-fast on design drift)
+        check_inv02_no_silent_success(status, had_open)
+        check_inv04_attach_bounds(trajectory)
+        return trajectory
 
 
 __all__ = ["TraceCollector"]
