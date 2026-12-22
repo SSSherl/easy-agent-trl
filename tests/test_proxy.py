@@ -81,6 +81,10 @@ def test_proxy_records_and_forwards(client, app):
     assert resp.json()["choices"][0]["message"]["content"] == "hello"
     assert route.called
 
+    # the upstream must receive Content-Type (real gateways 404 without it)
+    forwarded = route.calls[-1].request
+    assert forwarded.headers.get("content-type") == "application/json"
+
     # finish -> trajectory recorded with one turn
     fin = client.post(f"/rollout/{rid}/finish", json={"final_output": "hello", "status": "success"})
     assert fin.json()["turns"] == 1
@@ -89,6 +93,20 @@ def test_proxy_records_and_forwards(client, app):
     assert traj.rollout_id == rid
     assert traj.turns[0].request_messages == [{"role": "user", "content": "hi"}]
     assert traj.turns[0].response_message["content"] == "hello"
+
+
+@respx.mock
+def test_proxy_forwards_auth_header(client, app):
+    route = respx.post(f"{UPSTREAM}/chat/completions").mock(
+        return_value=httpx.Response(200, json=make_response(content="ok"))
+    )
+    rid = new_rollout_id()
+    client.post(
+        f"/proxy/rollout/{rid}/v1/chat/completions",
+        json={"model": "m", "messages": [{"role": "user", "content": "hi"}]},
+        headers={"Authorization": "Bearer secret-key"},
+    )
+    assert route.calls[-1].request.headers.get("authorization") == "Bearer secret-key"
 
 
 @respx.mock

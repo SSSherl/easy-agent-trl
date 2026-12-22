@@ -15,13 +15,19 @@ def main() -> None:  # pragma: no cover
         default=os.environ.get("PROXY_UPSTREAM", None),
         help="upstream OpenAI-compatible base URL",
     )
+    parser.add_argument(
+        "--insecure",
+        action="store_true",
+        default=os.environ.get("PROXY_INSECURE", "") == "1",
+        help="skip upstream TLS verification (self-signed corporate gateways)",
+    )
     args = parser.parse_args()
 
     upstream = args.upstream
     if not upstream:
         # default without leaking the URL into docs: instruct the user
         parser.error("--upstream or PROXY_UPSTREAM required (e.g. http://localhost:11434/v1)")
-    run_proxy(host=args.host, port=args.port, upstream=upstream)
+    run_proxy(host=args.host, port=args.port, upstream=upstream, verify=not args.insecure)
 
 
 if __name__ == "__main__":

@@ -60,11 +60,17 @@ def create_app(
     upstream_base_url: str = DEFAULT_UPSTREAM,
     timeout: float = DEFAULT_TIMEOUT,
     on_finish=None,
+    verify: bool | str = True,
 ) -> FastAPI:
-    """Build the proxy app. `on_finish(trajectory)` hook is for tests/persistence."""
+    """Build the proxy app. `on_finish(trajectory)` hook is for tests/persistence.
+
+    `verify` is passed to httpx for upstream TLS verification. Set
+    `verify=False` for self-signed corporate gateways, or point it to a CA
+    bundle path. Prefer the CA path over disabling verification.
+    """
     state = ProxyState(upstream_base_url, timeout)
     app = FastAPI(title="easy-agent-trl proxy")
-    client = httpx.AsyncClient(base_url=state.upstream, timeout=timeout)
+    client = httpx.AsyncClient(base_url=state.upstream, timeout=timeout, verify=verify)
 
     def _rollout_id(request: Request, path_value: str | None) -> str | None:
         # real path value wins; "placeholder" markers fall back to the header
@@ -79,8 +85,15 @@ def create_app(
     async def proxy_completion(rollout_id: str, request: Request) -> Response:
         body = await request.body()
         rollout_key = _rollout_id(request, rollout_id)
-        auth = request.headers.get("authorization")
-        upstream_headers = {"authorization": auth} if auth else {}
+        # Forward the headers that matter to OpenAI-compatible upstreams.
+        # Content-Type is required (some gateways 404 without it); Accept and
+        # API-key variants pass through; hop-by-hop headers are dropped.
+        upstream_headers: dict[str, str] = {}
+        for name in ("authorization", "content-type", "accept", "x-api-key"):
+            value = request.headers.get(name)
+            if value:
+                upstream_headers[name] = value
+        upstream_headers.setdefault("content-type", "application/json")
 
         collector = state.collector_for(rollout_key)
         try:
@@ -153,12 +166,20 @@ def new_rollout_id() -> str:
 
 
 def run_proxy(  # pragma: no cover
-    host: str = "127.0.0.1", port: int = 8000, upstream: str = DEFAULT_UPSTREAM
+    host: str = "127.0.0.1",
+    port: int = 8000,
+    upstream: str = DEFAULT_UPSTREAM,
+    verify: bool | str = True,
 ) -> None:
     import uvicorn
 
     print(f"easy-agent-trl proxy: http://{host}:{port}/proxy/rollout/<rollout_id>/v1 -> {upstream}")
-    uvicorn.run(create_app(upstream_base_url=upstream), host=host, port=port, log_level="warning")
+    uvicorn.run(
+        create_app(upstream_base_url=upstream, verify=verify),
+        host=host,
+        port=port,
+        log_level="warning",
+    )
 
 
 __all__ = ["create_app", "new_rollout_id", "run_proxy"]
